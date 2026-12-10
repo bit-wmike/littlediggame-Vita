@@ -1,0 +1,4 @@
+build/
+assets/atlas.raw
+src/atlas.h
+tools/__pycache__/
