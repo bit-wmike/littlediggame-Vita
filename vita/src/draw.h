@@ -16,7 +16,7 @@ uint32_t col_hex(const char *hex);                  // "#rrggbb"
 
 typedef struct { float x, y; uint32_t c; } DVert;
 typedef struct { float x, y, u, v; } TVert;
-enum { DC_TRIS, DC_TEXT, DC_SPRITE, DC_TEX };
+enum { DC_TRIS, DC_TEXT, DC_SPRITE, DC_TEX, DC_CLIP };
 typedef struct { int kind, first, count; uint32_t color; int tex; } DCmd;
 
 void dl_begin(void);
@@ -69,3 +69,6 @@ int dtex_take_dirty(int id);                // platform: 1 once after each chang
 void d_tex(int id, float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint);
 // sprite from the atlas into a rectangle (top-left), part of the sprite given in 0..1 sprite coords
 void d_sprite_rect(int id, float x, float y, float w, float h, uint32_t tint);
+// scissor: everything drawn afterwards is clipped to the rectangle, until d_noclip()
+void d_clip(int x, int y, int w, int h);
+void d_noclip(void);

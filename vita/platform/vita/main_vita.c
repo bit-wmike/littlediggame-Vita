@@ -135,12 +135,21 @@ static void upload_dyn(void) {
 
 static void present(vita2d_texture *font, vita2d_texture *spr) {
   upload_dyn();
+  vita2d_disable_clipping();
   int n;
   const DCmd *cmds = dl_cmds(&n);
   const DVert *dv = dl_verts();
   const TVert *tv = dl_tverts();
   for (int i = 0; i < n; i++) {
     const DCmd *c = &cmds[i];
+    if (c->kind == DC_CLIP) {
+      if (c->color) {
+        int x = c->first & 0xffff, y = c->first >> 16;
+        vita2d_enable_clipping();
+        vita2d_set_clip_rectangle(x, y, x + (c->count & 0xffff), y + (c->count >> 16));
+      } else vita2d_disable_clipping();
+      continue;
+    }
     if (c->count <= 0) continue;
     for (int off = 0; off < c->count; off += MAX_DRAW) {
       int cnt = c->count - off < MAX_DRAW ? c->count - off : MAX_DRAW;
@@ -242,7 +251,7 @@ int main(void) {
   Input in;
   memset(&in, 0, sizeof in);
   double last = now_s(), perfT = 0, workSum = 0, workMax = 0, statT = 0, statWork = 0, batT = 99;
-  int perfN = 0, statN = 0, hitches = 0, fpsMode = 60;
+  int perfN = 0, statN = 0, hitches = 0, fpsMode = app_target_fps();
   AppStats st = { 60, 0, -1, 0 };
   logf_("[perf] Bildrate %d FPS", fpsMode);
   while (!sQuit) {
@@ -257,7 +266,7 @@ int main(void) {
     statN++;
     if (statT >= 0.5) {
       st.fps = statN / statT;
-      st.cpu = statWork / statN * 60 * 100;
+      st.cpu = statWork / statN * app_target_fps() * 100;
       statT = statWork = 0;
       statN = 0;
     }
@@ -274,6 +283,14 @@ int main(void) {
     double work = now_s() - t0;
     vita2d_swap_buffers();
     statWork += work;
+    int want = app_target_fps();
+    if (want != fpsMode) { fpsMode = want; logf_("[perf] Bildrate jetzt %d FPS", want); }
+    if (want == 30) {
+      // 30 FPS: start the next frame two vblanks after the last start (vcount is 16 bit)
+      static unsigned lastVc;
+      while ((((unsigned)sceDisplayGetVcount() - lastVc) & 0xffffu) < 2) sceDisplayWaitVblankStart();
+      lastVc = (unsigned)sceDisplayGetVcount();
+    }
     workSum += work;
     if (work > workMax) workMax = work;
     perfN++;

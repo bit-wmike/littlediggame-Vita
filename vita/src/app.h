@@ -25,6 +25,7 @@ typedef struct { float fps, cpu; int battery, charging; } AppStats;
 
 int app_init(const AppConfig *cfg);
 void app_stats(const AppStats *s);
+int app_target_fps(void);                     // 30 or 60 (menu setting)
 void app_frame(const Input *in, double dt); // logic and draw list for one frame
 void app_save(void);                         // write the save now (also done regularly)
 const char *app_version(void);

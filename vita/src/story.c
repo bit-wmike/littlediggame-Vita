@@ -68,7 +68,13 @@ void dlg_show(Game *g, int speaker, const char *text, int avatar, double duratio
   if (d->durationTicks < 1) d->durationTicks = 1;
   d->onShow = onShow;
   d->onDismiss = onDismiss;
-  if (g->log) g->log("[dialog] %s: %.60s", d->title, text);
+  if (g->log) {
+    char shortText[72];
+    int k = 0;
+    for (const char *p = text; *p && k < 64; p++) shortText[k++] = *p == '\n' ? ' ' : *p;
+    shortText[k] = 0;
+    g->log("[dialog] %s: %s%s", d->title, shortText, strlen(text) > 64 ? "..." : "");
+  }
 }
 
 static void run_action(Game *g, int a, Dialog *d) {

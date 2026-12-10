@@ -368,3 +368,12 @@ void d_tex(int id, float x, float y, float w, float h, float u0, float v0, float
 void d_sprite_rect(int id, float x, float y, float w, float h, uint32_t tint) {
   d_sprite(id, x + w / 2, y + h / 2, w, h, 0, tint);
 }
+
+void d_clip(int x, int y, int w, int h) {
+  if (sNC >= MAX_CMDS) return;
+  sC[sNC++] = (DCmd){ DC_CLIP, x | (y << 16), w | (h << 16), 1, 0 };
+}
+void d_noclip(void) {
+  if (sNC >= MAX_CMDS) return;
+  sC[sNC++] = (DCmd){ DC_CLIP, 0, 0, 0, 0 };
+}

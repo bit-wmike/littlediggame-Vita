@@ -49,7 +49,7 @@ static void sprite_at(float u, float v, float out[4]) {
   for (int k = 0; k < 4; k++) out[k] = p[k] / 255.0f;
 }
 
-static int sCurTex;
+static int sCurTex, sClipOn, sCx0, sCy0, sCx1, sCy1;
 static void dtex_at(float u, float v, float out[4]) {
   int w, h;
   dtex_size(sCurTex, &w, &h);
@@ -70,6 +70,12 @@ static void raster(const float *xs, const float *ys, const float attr[3][4], int
   if (y0 < 0) y0 = 0;
   if (x1 > SCREEN_W) x1 = SCREEN_W;
   if (y1 > SCREEN_H) y1 = SCREEN_H;
+  if (sClipOn) {
+    if (x0 < sCx0) x0 = sCx0;
+    if (y0 < sCy0) y0 = sCy0;
+    if (x1 > sCx1) x1 = sCx1;
+    if (y1 > sCy1) y1 = sCy1;
+  }
   float area = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (ys[1] - ys[0]);
   if (fabsf(area) < 1e-6f) return;
   float tr, tg, tb, ta;
@@ -103,6 +109,7 @@ static void raster(const float *xs, const float *ys, const float attr[3][4], int
 }
 
 static void render(void) {
+  sClipOn = 0;
   for (int y = 0; y < SCREEN_H; y++)
     for (int x = 0; x < SCREEN_W; x++) sFb[y][x][0] = sFb[y][x][1] = sFb[y][x][2] = 0;
   int n;
@@ -111,6 +118,12 @@ static void render(void) {
   const TVert *tv = dl_tverts();
   for (int i = 0; i < n; i++) {
     const DCmd *c = &cmds[i];
+    if (c->kind == DC_CLIP) {
+      sClipOn = c->color;
+      sCx0 = c->first & 0xffff; sCy0 = c->first >> 16;
+      sCx1 = sCx0 + (c->count & 0xffff); sCy1 = sCy0 + (c->count >> 16);
+      continue;
+    }
     for (int t = 0; t < c->count; t += 3) {
       float xs[3], ys[3], at[3][4];
       for (int k = 0; k < 3; k++) {

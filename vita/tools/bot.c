@@ -50,6 +50,13 @@ int main(int argc, char **argv) {
         game_save(&G, p);
       }
     }
+    static int halfSaved = -1;
+    if (saveDir && G.planet < 4 && halfSaved != G.planet && body_health(&G) < 0.5) {
+      char p[512];
+      snprintf(p, sizeof p, "%s/planet%d_half.sav", saveDir, G.planet + 1);
+      game_save(&G, p);
+      halfSaved = G.planet;
+    }
     if (G.endedRequest) break;
     if (t % every) continue;
     if (dlg_dismissable(&G)) dlg_dismiss(&G);
@@ -68,7 +75,8 @@ int main(int argc, char **argv) {
       for (int i = 0; i < G.ntimers; i++) if (G.timers[i].type == TM_SEG_KILL) attack = 1;
       if (attack && G.shieldCost <= G.aspis) game_activate_shield(&G);
     }
-    // spawn
+    // spawn (BOT_IDLE_FINAL: do nothing on the final level, to test losing)
+    if (G.planet == 4 && getenv("BOT_IDLE_FINAL")) continue;
     double ev = game_calc_ev(&G);
     for (int k = 0; k < 50; k++) {
       if (!G.spawningAllowed || G.planet > 4) break;

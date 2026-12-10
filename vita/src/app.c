@@ -22,11 +22,11 @@ static char sSavePath[600], sIniPath[600];
 static AppStats sStats;
 
 // settings
-static int sVolume = 80, sDialogDur = 1, sCensor = 0, sShowFps = 0;
+static int sVolume = 80, sDialogDur = 1, sCensor = 0, sShowFps = 0, sFps30 = 0;
 static const double DIALOG_MODS[3] = { 0.5, 1, 1.5 };
 static const char *DIALOG_NAMES[3] = { "Kurz", "Normal", "Lang" };
 
-enum { SC_TITLE, SC_GAME, SC_RESEARCH, SC_MENU, SC_HELP, SC_CREDITS, SC_CONFIRM, SC_END };
+enum { SC_TITLE, SC_GAME, SC_RESEARCH, SC_MENU, SC_HELP, SC_CREDITS, SC_CONFIRM, SC_END, SC_SETTINGS };
 static int sScreen = SC_TITLE, sBackScreen = SC_TITLE;
 static int sFrame;
 static int sHaveSave;
@@ -74,6 +74,7 @@ static void load_settings(void) {
     else if (!strcmp(k, "dialog_duration")) sDialogDur = v < 0 ? 0 : v > 2 ? 2 : v;
     else if (!strcmp(k, "censor")) sCensor = v != 0;
     else if (!strcmp(k, "show_fps")) sShowFps = v != 0;
+    else if (!strcmp(k, "fps30")) sFps30 = v != 0;
   }
   fclose(f);
 }
@@ -81,8 +82,8 @@ static void load_settings(void) {
 static void save_settings(void) {
   FILE *f = fopen(sIniPath, "w");
   if (!f) return;
-  fprintf(f, "; Little Dig Game (Vita) settings\nvolume=%d\ndialog_duration=%d\ncensor=%d\nshow_fps=%d\n", sVolume, sDialogDur,
-          sCensor, sShowFps);
+  fprintf(f, "; Little Dig Game (Vita) settings\nvolume=%d\ndialog_duration=%d\ncensor=%d\nshow_fps=%d\nfps30=%d\n", sVolume,
+          sDialogDur, sCensor, sShowFps, sFps30);
   fclose(f);
 }
 
@@ -147,7 +148,7 @@ static void delete_save(void) {
 static void do_save(const char *why) {
   if (sScreen == SC_TITLE) return;
   int r = game_save(&G, sSavePath);
-  if (r == 0 && G.planet < 4) {
+  if (r == 0) {
     sHaveSave = 1;
     app_log("[save] gespeichert (%s), Planet %d, %lld Aspis", why, G.planet + 1, (long long)G.aspis);
   } else if (r < -1) app_log("[save] Fehler %d (%s)", r, why);
@@ -630,16 +631,16 @@ static void draw_dialog(void) {
   const Dialog *d = dlg_current(&G);
   if (!d || G.dialogsPaused) return;
   static char lines[MAX_LINES][200];
-  float w = 660, tx = 128, tw = w - tx - 22;
-  int n = wrap(F_BODY, d->text, tw, lines);
-  float lh = 25, h = 54 + n * lh + 18;
-  if (h < 160) h = 160;
+  float w = 680, tx = 128, tw = w - tx - 22;
+  int n = wrap(F_SMALL, d->text, tw, lines);
+  float lh = 21, h = 50 + n * lh + 16;
+  if (h < 158) h = 158;
   float x = (SCREEN_W - w) / 2, y = SCREEN_H - h - 14;
   float a = d->shownTick < 10 ? d->shownTick / 10.0f : 1;
   y += (1 - a) * 20;
   sDlgRect[0] = x; sDlgRect[1] = y; sDlgRect[2] = w; sDlgRect[3] = h;
   d_rrect(x + 3, y + 4, w, h, 12, RGBA(0, 0, 0, (int)(80 * a)));
-  d_rrect(x, y, w, h, 12, RGBA(250, 247, 238, (int)(245 * a)));
+  d_rrect(x, y, w, h, 12, RGBA(250, 247, 238, (int)(232 * a)));
   d_rrect_line(x, y, w, h, 12, 2, RGBA(60, 50, 40, (int)(200 * a)));
   // avatar
   int spr = SPR_AV_FOREMAN + d->avatar;
@@ -650,7 +651,7 @@ static void draw_dialog(void) {
   uint32_t tc = RGBA(70, 40, 20, (int)(255 * a)), bc = RGBA(40, 34, 30, (int)(255 * a));
   if (d->anagram) draw_anagram(x + tx, y + 12, d->shownTick, tc);
   else d_text(F_HEAD, x + tx, y + 12, AL_LEFT, tc, d->title);
-  for (int i = 0; i < n; i++) draw_text_line(F_BODY, x + tx, y + 48 + i * lh, bc, lines[i]);
+  for (int i = 0; i < n; i++) draw_text_line(F_SMALL, x + tx, y + 46 + i * lh, bc, lines[i]);
   // timer bar
   float f = 1;
   if (d->shownTick > MS(750)) f = 1 - (float)(d->shownTick - MS(750)) / d->durationTicks;
@@ -668,10 +669,10 @@ static void draw_dialog(void) {
 
 /* ------------------------------------------------------------------ research screen */
 
-#define NODE_W 196
-#define NODE_H 50
-#define COL_W 222
-#define ROW_H 62
+#define NODE_W 172
+#define NODE_H 46
+#define COL_W 194
+#define ROW_H 56
 #define TREE_X 16
 #define TREE_Y 66
 #define TREE_W 600
@@ -693,6 +694,7 @@ static void cam_to_sel(int instant) {
   sCamTX = x + NODE_W / 2 - TREE_W / 2;
   sCamTY = y + NODE_H / 2 - TREE_H / 2;
   float maxX = 11 * COL_W + NODE_W - TREE_W + 20, maxY = 10 * ROW_H + NODE_H - TREE_H + 20;
+  if (maxY < -20) maxY = -20;
   if (sCamTX < -20) sCamTX = -20;
   if (sCamTY < -20) sCamTY = -20;
   if (sCamTX > maxX) sCamTX = maxX;
@@ -816,6 +818,7 @@ static void draw_research(void) {
   // tree (clipped by drawing only nodes inside the area; lines are faded at the border)
   d_rrect(TREE_X - 4, TREE_Y - 4, TREE_W + 8, TREE_H + 8, 10, RGBA(30, 29, 40, 255));
   float ox = TREE_X - sCamX, oy = TREE_Y - sCamY;
+  d_clip(TREE_X - 4, TREE_Y - 4, TREE_W + 8, TREE_H + 8);
   for (int i = 0; i < U_COUNT; i++)
     for (int k = 0; k < 4 && UPG[i].prereq[k] >= 0; k++) {
       int p = UPG[i].prereq[k];
@@ -849,15 +852,6 @@ static void draw_research(void) {
     node_pos(i, &x, &y);
     x += ox; y += oy;
     if (x + NODE_W < TREE_X || x > TREE_X + TREE_W || y + NODE_H < TREE_Y || y > TREE_Y + TREE_H) continue;
-    // partially outside: skip the node if mostly outside, keeps the frame clean
-    if (x < TREE_X - 4 || x + NODE_W > TREE_X + TREE_W + 4 || y < TREE_Y - 4 || y + NODE_H > TREE_Y + TREE_H + 4) {
-      float vx = fminf(x + NODE_W, TREE_X + TREE_W) - fmaxf(x, TREE_X), vy = fminf(y + NODE_H, TREE_Y + TREE_H) - fmaxf(y, TREE_Y);
-      if (vx < NODE_W * 0.98f || vy < NODE_H * 0.98f) {
-        // draw a faded stub so the player sees there is more
-        d_rrect(fmaxf(x, TREE_X), fmaxf(y, TREE_Y), vx, vy, 4, RGBA(60, 60, 75, 120));
-        continue;
-      }
-    }
     int un = upg_unlocked(&G, i), pu = G.u.purchased[i], gate = UPG[i].cost <= 0;
     int afford = un && !pu && !gate && UPG[i].cost <= G.aspis;
     uint32_t bg = pu ? RGBA(46, 92, 62, 255) : afford ? RGBA(92, 78, 34, 255) : un ? RGBA(58, 56, 70, 255) : RGBA(36, 35, 44, 255);
@@ -882,6 +876,7 @@ static void draw_research(void) {
     }
   }
 
+  d_noclip();
   // details
   float px = 636, py = TREE_Y - 4, pw = SCREEN_W - px - 12, ph = TREE_H + 8;
   panel(px, py, pw, ph, 1);
@@ -946,25 +941,29 @@ static void draw_research(void) {
 /* ------------------------------------------------------------------ menus */
 
 typedef struct { const char *label; int id; } MenuItem;
-enum { MI_CONTINUE, MI_NEW, MI_VOLUME, MI_DIALOG, MI_CENSOR, MI_FPS, MI_HELP, MI_CREDITS, MI_QUIT_TITLE };
+enum { MI_CONTINUE, MI_NEW, MI_VOLUME, MI_DIALOG, MI_CENSOR, MI_FPS, MI_RATE, MI_HELP, MI_CREDITS, MI_QUIT_TITLE, MI_SETTINGS, MI_BACK };
 static MenuItem sMenu[12];
 static int sNMenu, sMenuSel;
 static float sMenuRect[12][4];
 
-static void build_menu(int inGame) {
+// mode 0 title, 1 pause, 2 settings
+static void build_menu(int mode) {
   sNMenu = 0;
-  if (inGame) sMenu[sNMenu++] = (MenuItem){ "Weiterspielen", MI_CONTINUE };
-  else {
-    if (sHaveSave) sMenu[sNMenu++] = (MenuItem){ "Weiterspielen", MI_CONTINUE };
-    sMenu[sNMenu++] = (MenuItem){ "Neues Spiel", MI_NEW };
+  if (mode == 2) {
+    sMenu[sNMenu++] = (MenuItem){ "Lautstärke", MI_VOLUME };
+    sMenu[sNMenu++] = (MenuItem){ "Dialogdauer", MI_DIALOG };
+    sMenu[sNMenu++] = (MenuItem){ "Zensur", MI_CENSOR };
+    sMenu[sNMenu++] = (MenuItem){ "Bildrate", MI_RATE };
+    sMenu[sNMenu++] = (MenuItem){ "Eckanzeige FPS/CPU/Akku", MI_FPS };
+    sMenu[sNMenu++] = (MenuItem){ "Zurück", MI_BACK };
+  } else {
+    if (mode == 1 || sHaveSave) sMenu[sNMenu++] = (MenuItem){ "Weiterspielen", MI_CONTINUE };
+    if (mode == 0) sMenu[sNMenu++] = (MenuItem){ "Neues Spiel", MI_NEW };
+    sMenu[sNMenu++] = (MenuItem){ "Einstellungen", MI_SETTINGS };
+    sMenu[sNMenu++] = (MenuItem){ "Steuerung", MI_HELP };
+    sMenu[sNMenu++] = (MenuItem){ "Mitwirkende", MI_CREDITS };
+    if (mode == 1) sMenu[sNMenu++] = (MenuItem){ "Speichern und zum Titel", MI_QUIT_TITLE };
   }
-  sMenu[sNMenu++] = (MenuItem){ "Lautstärke", MI_VOLUME };
-  sMenu[sNMenu++] = (MenuItem){ "Dialogdauer", MI_DIALOG };
-  sMenu[sNMenu++] = (MenuItem){ "Zensur", MI_CENSOR };
-  sMenu[sNMenu++] = (MenuItem){ "Bildrate anzeigen", MI_FPS };
-  sMenu[sNMenu++] = (MenuItem){ "Steuerung", MI_HELP };
-  sMenu[sNMenu++] = (MenuItem){ "Mitwirkende", MI_CREDITS };
-  if (inGame) sMenu[sNMenu++] = (MenuItem){ "Speichern und zum Titel", MI_QUIT_TITLE };
   if (sMenuSel >= sNMenu) sMenuSel = 0;
 }
 
@@ -975,6 +974,7 @@ static void menu_value(int id, char *out, size_t n) {
   case MI_DIALOG: snprintf(out, n, "%s", DIALOG_NAMES[sDialogDur]); break;
   case MI_CENSOR: snprintf(out, n, "%s", sCensor ? "An" : "Aus"); break;
   case MI_FPS: snprintf(out, n, "%s", sShowFps ? "An" : "Aus"); break;
+  case MI_RATE: snprintf(out, n, "%s", sFps30 ? "30 FPS" : "60 FPS"); break;
   }
 }
 
@@ -990,6 +990,7 @@ static void menu_change(int id, int dir) {
   case MI_DIALOG: sDialogDur = (sDialogDur + dir + 3) % 3; break;
   case MI_CENSOR: sCensor = !sCensor; break;
   case MI_FPS: sShowFps = !sShowFps; break;
+  case MI_RATE: sFps30 = !sFps30; break;
   default: return;
   }
   apply_settings();
@@ -1009,8 +1010,10 @@ static void menu_activate(int id) {
     if (sHaveSave) sScreen = SC_CONFIRM;
     else start_new_game();
     break;
-  case MI_VOLUME: case MI_DIALOG: case MI_CENSOR: case MI_FPS: menu_change(id, 1); break;
+  case MI_VOLUME: case MI_DIALOG: case MI_CENSOR: case MI_FPS: case MI_RATE: menu_change(id, 1); break;
   case MI_HELP: sBackScreen = sScreen; sScreen = SC_HELP; audio_play(SND_UI_SELECT, 1, 0); break;
+  case MI_SETTINGS: sBackScreen = sScreen; sScreen = SC_SETTINGS; sMenuSel = 0; audio_play(SND_UI_SELECT, 1, 0); break;
+  case MI_BACK: sScreen = sBackScreen; sMenuSel = 0; audio_play(SND_UI_CLOSE, 1, 0); break;
   case MI_CREDITS: sBackScreen = sScreen; sScreen = SC_CREDITS; audio_play(SND_UI_SELECT, 1, 0); break;
   case MI_QUIT_TITLE:
     do_save("menue");
@@ -1021,20 +1024,21 @@ static void menu_activate(int id) {
   }
 }
 
-static void menu_input(int inGame) {
-  build_menu(inGame);
+static void menu_input(int mode) {
+  build_menu(mode);
   if (sRepeat & B_UP) { sMenuSel = (sMenuSel + sNMenu - 1) % sNMenu; audio_play(SND_UI_MOVE, 1, 0); }
   if (sRepeat & B_DOWN) { sMenuSel = (sMenuSel + 1) % sNMenu; audio_play(SND_UI_MOVE, 1, 0); }
   if (sRepeat & B_LEFT) menu_change(sMenu[sMenuSel].id, -1);
   if (sRepeat & B_RIGHT) menu_change(sMenu[sMenuSel].id, 1);
   if (sPressed & B_CROSS) { menu_activate(sMenu[sMenuSel].id); return; }
-  if (inGame && (sPressed & (B_CIRCLE | B_START))) { sScreen = SC_GAME; audio_play(SND_UI_CLOSE, 1, 0); return; }
+  if (mode == 1 && (sPressed & (B_CIRCLE | B_START))) { sScreen = SC_GAME; audio_play(SND_UI_CLOSE, 1, 0); return; }
+  if (mode == 2 && (sPressed & B_CIRCLE)) { menu_activate(MI_BACK); return; }
   if (sTouchUp && !sTouchMoved)
     for (int i = 0; i < sNMenu; i++)
       if (tapped(sMenuRect[i][0], sMenuRect[i][1], sMenuRect[i][2], sMenuRect[i][3])) {
         sMenuSel = i;
         int id = sMenu[i].id;
-        if (id == MI_VOLUME) menu_change(id, sTx0 < sMenuRect[i][0] + sMenuRect[i][2] * 0.6f ? -1 : 1);
+        if (id == MI_VOLUME || id == MI_DIALOG) menu_change(id, sTx0 < sMenuRect[i][0] + sMenuRect[i][2] * 0.6f ? -1 : 1);
         else menu_activate(id);
         return;
       }
@@ -1043,7 +1047,7 @@ static void menu_input(int inGame) {
 static void draw_menu_list(float x, float y, float w) {
   uint32_t white = RGBA(245, 245, 240, 255);
   for (int i = 0; i < sNMenu; i++) {
-    float h = 40, yy = y + i * 46;
+    float h = 38, yy = y + i * 44;
     sMenuRect[i][0] = x; sMenuRect[i][1] = yy; sMenuRect[i][2] = w; sMenuRect[i][3] = h;
     int sel = i == sMenuSel;
     d_rrect(x, yy, w, h, 9, sel ? RGBA(255, 215, 90, 235) : RGBA(30, 28, 38, 200));
@@ -1103,13 +1107,12 @@ static void draw_title(void) {
   text_sh(F_TITLE, 40, 104, AL_LEFT, RGBA(255, 250, 235, 255), "Little Dig Game");
   text_sh(F_BODY, 44, 174, AL_LEFT, RGBA(235, 230, 215, 255), "Grabe. Forsche. Opfere.");
   build_menu(0);
-  draw_menu_list(40, 214, 380);
+  draw_menu_list(40, 220, 380);
   char b[200];
   snprintf(b, sizeof b, "Vita-Port v%s · Originalspiel von Alexander Douglas (MIT)", VERSION_STR);
   text_sh(F_TINY, 40, SCREEN_H - 26, AL_LEFT, RGBA(235, 235, 235, 230), b);
   float fx = 520, fy = SCREEN_H - 34;
-  fx += hint(fx, fy, 'x', "Wählen", RGBA(240, 240, 240, 255));
-  hint(fx, fy, 'o', "", RGBA(240, 240, 240, 255));
+  hint(fx, fy, 'x', "Wählen", RGBA(240, 240, 240, 255));
 }
 
 static const char *HELP[] = {
@@ -1160,7 +1163,7 @@ static const char *CREDITS[] = {
   "Lizenz: MIT – Copyright (c) 2025 Alexander Douglas",
   "",
   "PS-Vita-Port (C, vita2d): bit-wmike – Code, deutsche Texte, Steuerung",
-  "Schrift: Murecho von Neil Summerour (SIL Open Font License 1.1)",
+  "Schrift: Murecho (The Murecho Project Authors, SIL Open Font License 1.1)",
   "Menü-Klicks: Kenney Interface Sounds (CC0)",
   "Alle übrigen Geräusche werden im Spiel synthetisiert.",
   "Bibliotheken: stb_truetype, stb_vorbis (Public Domain / MIT), vita2d, VitaSDK",
@@ -1312,11 +1315,14 @@ int app_init(const AppConfig *cfg) {
   }
   apply_settings();
   on_planet_changed();
+  app_log("[einstellungen] lautstaerke %d, dialogdauer %s, zensur %d, eckanzeige %d, bildrate %d", sVolume, DIALOG_NAMES[sDialogDur],
+          sCensor, sShowFps, app_target_fps());
   app_log("Little Dig Game Vita %s bereit (Spielzustand %u KiB)", VERSION_STR, (unsigned)(sizeof(Game) / 1024));
   return 0;
 }
 
 void app_stats(const AppStats *s) { sStats = *s; }
+int app_target_fps(void) { return sFps30 ? 30 : 60; }
 
 static void read_input(const Input *in) {
   sIn = *in;
@@ -1351,6 +1357,29 @@ static void read_input(const Input *in) {
   if (sTouch && (fabsf(sTx - sTx0) > 14 || fabsf(sTy - sTy0) > 14)) sTouchMoved = 1;
 }
 
+#ifndef VITA
+// host test helper: AUTOPLAY=<ticks per frame> plays with the bot policy (tools/bot.c) inside the app
+static int sAuto;
+static void autoplay_step(void) {
+  if (dlg_dismissable(&G)) dlg_dismiss(&G);
+  if (G.state != GS_RUNNING) return;
+  int best = -1;
+  for (int i = 0; i < U_COUNT; i++)
+    if (purchasable(i) && (best < 0 || UPG[i].cost < UPG[best].cost)) best = i;
+  if (best >= 0 && UPG[best].cost < G.aspis) { game_buy(&G, best); game_research_closed(&G); }
+  if (G.planet == 4 && G.u.shieldsUnlocked && !G.shieldActive) {
+    for (int i = 0; i < G.ntimers; i++)
+      if (G.timers[i].type == TM_SEG_KILL && G.shieldCost <= G.aspis) { game_activate_shield(&G); break; }
+  }
+  double ev = game_calc_ev(&G);
+  for (int k = 0; k < 50; k++) {
+    if (!G.spawningAllowed || G.planet > 4) break;
+    if (!(G.spawnCost == 0 || (G.aspis >= G.spawnCost && 0.75 * ev > G.spawnCost))) break;
+    if (game_try_spawn_at(&G, frand() * G.body.w, frand() * G.body.h) != 1) break;
+  }
+}
+#endif
+
 static void run_logic(double dt) {
   if (sScreen != SC_GAME && sScreen != SC_RESEARCH && sScreen != SC_END) return;
   game_set_dialog_pause(&G, sScreen == SC_RESEARCH);
@@ -1361,10 +1390,18 @@ static void run_logic(double dt) {
   }
   sAcc += dt;
   if (sAcc > 4.0 / TICKS_PER_S) sAcc = 4.0 / TICKS_PER_S;
+#ifndef VITA
+  static int autoInit;
+  if (!autoInit) { autoInit = 1; const char *e = getenv("AUTOPLAY"); sAuto = e ? atoi(e) : 0; }
+  if (sAuto > 0) sAcc = sAuto / (double)TICKS_PER_S;
+#endif
   int prevState = G.state;
   while (sAcc >= 1.0 / TICKS_PER_S - 1e-6) {
     sAcc -= 1.0 / TICKS_PER_S;
     game_tick(&G);
+#ifndef VITA
+    if (sAuto > 0 && G.tick % 30 == 0) autoplay_step();
+#endif
     if (G.planetChanged) on_planet_changed();
     if (G.gameOverRequest) {
       G.gameOverRequest = 0;
@@ -1381,6 +1418,15 @@ static void run_logic(double dt) {
   if (G.saveRequest == 2) do_save("planet");
   else if (G.saveRequest == 1) { sSavePending = 1; G.saveRequest = 0; }
   G.saveRequest = 0;
+  if ((G.tick % (60 * TICKS_PER_S)) == 0 && G.planet <= 4) {
+    int alive = 0;
+    for (int i = 0; i < G.nguys; i++) alive += G.guys[i].active && G.guys[i].alive;
+    int ups = 0;
+    for (int i = 0; i < U_COUNT; i++) ups += G.u.purchased[i];
+    app_log("[status] %.0f s, Planet %d (%s) %.1f %%, %lld Aspis, %d Arbeiter, Kosten %lld, Forschung %d/%d, Karma %.0f, %d Partikel",
+            G.stats.runtimeS, G.planet + 1, planet_name(G.planet), body_health(&G) * 100, (long long)G.aspis, alive,
+            (long long)G.spawnCost, ups, U_COUNT, G.u.karma, G.npart);
+  }
   if (G.state == GS_RUNNING && G.planet < 4 && ((sSavePending && sSaveT > 5 * 60) || sSaveT > 30 * 60)) do_save("auto");
 }
 
@@ -1397,6 +1443,7 @@ void app_frame(const Input *in, double dt) {
   case SC_GAME: game_input(); break;
   case SC_RESEARCH: research_input(); break;
   case SC_MENU: menu_input(1); break;
+  case SC_SETTINGS: menu_input(2); break;
   case SC_HELP: case SC_CREDITS:
     if ((sPressed & (B_CIRCLE | B_CROSS | B_START)) || (sTouchUp && !sTouchMoved)) { sScreen = sBackScreen; audio_play(SND_UI_CLOSE, 1, 0); }
     break;
@@ -1426,16 +1473,26 @@ void app_frame(const Input *in, double dt) {
   case SC_HELP: draw_help(); break;
   case SC_CREDITS: draw_credits(); break;
   case SC_RESEARCH: draw_research(); break;
+  case SC_SETTINGS:
+    if (sBackScreen == SC_TITLE) draw_title();
+    else { draw_world(0); draw_hud(); }
+    d_rect(0, 0, SCREEN_W, SCREEN_H, RGBA(0, 0, 0, 150));
+    panel(250, 80, 460, 380, 1);
+    text_sh(F_BIG, 480, 94, AL_CENTER, RGBA(245, 245, 240, 255), "Einstellungen");
+    build_menu(2);
+    draw_menu_list(270, 150, 420);
+    hint(270, 420, 'o', "Zurück", RGBA(245, 245, 240, 255));
+    break;
   default:
     draw_world(sScreen == SC_GAME);
     if (!G.artInit) draw_hud();
     draw_dialog();
     if (sScreen == SC_MENU) {
       d_rect(0, 0, SCREEN_W, SCREEN_H, RGBA(0, 0, 0, 150));
-      panel(270, 60, 420, 440, 1);
-      text_sh(F_BIG, 480, 74, AL_CENTER, RGBA(245, 245, 240, 255), "Pause");
+      panel(270, 90, 420, 350, 1);
+      text_sh(F_BIG, 480, 104, AL_CENTER, RGBA(245, 245, 240, 255), "Pause");
       build_menu(1);
-      draw_menu_list(290, 126, 380);
+      draw_menu_list(290, 160, 380);
     }
     if (sScreen == SC_END) draw_end();
     break;
@@ -1447,7 +1504,10 @@ void app_frame(const Input *in, double dt) {
   }
   if (sShowFps) {
     char b[64];
-    snprintf(b, sizeof b, "%.0f fps  %.0f %%", sStats.fps, sStats.cpu);
-    d_text(F_TINY, SCREEN_W / 2, 2, AL_CENTER, RGBA(255, 255, 255, 200), b);
+    if (sStats.battery >= 0) snprintf(b, sizeof b, "%.0f FPS  CPU %.0f %%  Akku %d %%%s", sStats.fps, sStats.cpu, sStats.battery, sStats.charging ? "+" : "");
+    else snprintf(b, sizeof b, "%.0f FPS  CPU %.0f %%", sStats.fps, sStats.cpu);
+    float w = text_width(F_TINY, b) + 10;
+    d_rrect(SCREEN_W / 2 - w / 2, 1, w, 17, 5, RGBA(0, 0, 0, 90));
+    d_text(F_TINY, SCREEN_W / 2, 2, AL_CENTER, RGBA(255, 255, 255, 170), b);
   }
 }

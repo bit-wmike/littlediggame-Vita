@@ -1741,8 +1741,8 @@ static void compact_pixels(Game *g) {
 
 int game_save(Game *g, const char *path) {
   if (g->planet > 4 || g->state != GS_RUNNING) return -1;
-  // during the final level only the start of it is kept (like the original, which stops saving there)
-  if (g->planet == 4) return 0;
+  // the final level is only saved at its start; loading restarts the serpent fight
+  if (g->planet == 4 && g->hg.elapsed > 1) return 1;
   compact_pixels(g);
   char tmp[600];
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
