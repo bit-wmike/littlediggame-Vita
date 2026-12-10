@@ -1418,7 +1418,9 @@ static void run_logic(double dt) {
   if (G.saveRequest == 2) do_save("planet");
   else if (G.saveRequest == 1) { sSavePending = 1; G.saveRequest = 0; }
   G.saveRequest = 0;
-  if ((G.tick % (60 * TICKS_PER_S)) == 0 && G.planet <= 4) {
+  static int lastStatus;
+  if (G.tick - lastStatus >= 60 * TICKS_PER_S || G.tick < lastStatus) {
+    lastStatus = G.tick;
     int alive = 0;
     for (int i = 0; i < G.nguys; i++) alive += G.guys[i].active && G.guys[i].alive;
     int ups = 0;
